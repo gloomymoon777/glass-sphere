@@ -3,15 +3,33 @@
 import {useEffect, useRef} from 'react'
 import * as THREE from 'three'
 
-function Sphere({videoref, cameraOn}) {
+function Sphere({videoref, cameraOn, handDataRef}) {
     const mountRef = useRef(null)
 
 
     useEffect(() => {
-        if (!cameraOn || !videoref.current) return 
-
+        if (!videoref.current) return 
 
         const container = mountRef.current
+        const targetCenter = new THREE.Vector2(0.5, 0.5)
+
+        function handleMouseMove(event) {
+            const rect = container.getBoundingClientRect()
+
+            const x = (event.clientX - rect.left) / rect.width
+            const y = 1 - (event.clientY - rect.top) / rect.height
+
+            targetCenter.set(
+                THREE.MathUtils.clamp(x, 0, 1),
+                THREE.MathUtils.clamp(y, 0, 1)
+            )
+        }
+
+        if (!cameraOn) {
+            window.addEventListener('pointermove', handleMouseMove)
+        }
+
+
         const video = videoref.current
 
         const scene = new THREE.Scene()
@@ -30,8 +48,19 @@ function Sphere({videoref, cameraOn}) {
         renderer.outputColorSpace = THREE.SRGBColorSpace
         container.appendChild(renderer.domElement)
 
-        //webcam video texture
-        const videoTexture = new THREE.VideoTexture(video)
+        //video texture
+        
+        let videoTexture
+
+        if (cameraOn) {
+            videoTexture = new THREE.VideoTexture(video)
+        } else {
+            videoTexture = new THREE.TextureLoader().load(
+                './reflections-interest.png'
+            )
+        }
+
+         
         videoTexture.colorSpace = THREE.SRGBColorSpace
         videoTexture.minFilter = THREE.LinearFilter
         videoTexture.magFilter = THREE.LinearFilter
@@ -46,7 +75,13 @@ function Sphere({videoref, cameraOn}) {
                 uResolution: {value: new THREE.Vector2(
                     container.clientWidth, container.clientHeight
                 )},
-                uCenter: {value: new THREE.Vector2(0.5, 0.5)}
+                uCenter: {value: new THREE.Vector2(0.5, 0.5)},
+                uRadius: {
+                    value: 0.20
+                },
+                uMirror: {
+                    value: cameraOn ? 1.0 : 0.0
+                }
             },
             
         vertexShader:  `
@@ -65,6 +100,8 @@ function Sphere({videoref, cameraOn}) {
                 uniform sampler2D uVideo;
                 uniform vec2 uResolution;
                 uniform vec2 uCenter;
+                uniform float uRadius;
+                uniform float uMirror;
 
                 varying vec2 vUv;
 
@@ -81,7 +118,7 @@ function Sphere({videoref, cameraOn}) {
                     p.x *= aspect;
 
                     // Sphere radius
-                    float radius = 0.28;
+                    float radius = uRadius;
 
                     float distanceFromCenter = length(p);
 
@@ -124,8 +161,34 @@ function Sphere({videoref, cameraOn}) {
                         refracted.y
                     ) * lensStrength;
 
-                    vec2 sampleUV = vec2(
-                    1.0 - (vUv.x + refractedOffset.x), vUv.y + refractedOffset.y
+                    vec2 refractedUV = vUv + refractedOffset;
+
+                    vec2 normalSampleUV = refractedUV;
+                    normalSampleUV.x = mix(
+                        normalSampleUV.x,
+                        1.0 - normalSampleUV.x,
+                        uMirror
+                    );
+
+
+                    vec2 invertedDisplayUV = 2.0 * center - refractedUV;
+
+                    vec2 invertedSampleUV = invertedDisplayUV;
+
+                    invertedSampleUV.x = mix(
+                        invertedSampleUV.x,
+                        1.0 - invertedSampleUV.x,
+                        uMirror
+                    );
+
+                    float inversion = 1.0 - smoothstep(
+                        0.10, 0.55, uRadius
+                    );
+
+                    vec2 sampleUV = mix(
+                        normalSampleUV,
+                        invertedSampleUV,
+                        inversion
                     );
 
                     // Chromatic aberration
@@ -197,28 +260,33 @@ function Sphere({videoref, cameraOn}) {
 
         scene.add(plane)
 
-
-        const targetCenter = new THREE.Vector2(0.5, 0.5)
-
-        let animationid
-
-        function handleMouseMove(event) {
-            const rect = renderer.domElement.getBoundingClientRect()
-            const x = (event.clientX - rect.left) / rect.width
-            const y = 1 - (event.clientY - rect.top) / rect.height
-
-            targetCenter.set(
-                THREE.MathUtils.clamp(x, 0.0, 1.0),
-                THREE.MathUtils.clamp(y, 0.0, 1.0)
-            )
-        }
-
-        window.addEventListener('mousemove', handleMouseMove)
-
+        let animationId
 
         function animate() {
-            animationid = requestAnimationFrame(animate)
-            material.uniforms.uCenter.value.lerp(targetCenter, 0.12)
+            animationId = requestAnimationFrame(animate)
+            const hand = handDataRef.current
+
+            if (cameraOn) {
+                if (hand.detected) {
+                    targetCenter.set(hand.x, hand.y)
+                    const minPinch = 0.30
+                    const maxPinch = 2
+
+                    const pinchAmount = THREE.MathUtils.clamp(
+                        (hand.pinchRatio - minPinch) / (maxPinch - minPinch), 0, 1
+                    )
+
+                    const targetRadius = THREE.MathUtils.lerp(
+                        0.05, 0.5, pinchAmount
+                    )
+                    const currentRadius = material.uniforms.uRadius.value 
+                    material.uniforms.uRadius.value = THREE.MathUtils.lerp(currentRadius, targetRadius, 0.10)
+                }
+            }
+
+            material.uniforms.uCenter.value.lerp(
+                targetCenter, 0.05
+            )
             renderer.render(scene, camera)
         }
 
@@ -236,20 +304,20 @@ function Sphere({videoref, cameraOn}) {
         window.addEventListener('resize', handleResize)
 
         return () => {
-            cancelAnimationFrame(animationid)
+            cancelAnimationFrame(animationId)
             window.removeEventListener('resize', handleResize)
+            window.removeEventListener('pointermove', handleMouseMove)
             renderer.dispose()
             geometry.dispose()
             material.dispose()
             if (container.contains(renderer.domElement)) {
             container.removeChild(renderer.domElement) }
-            window.removeEventListener('mousemove', handleMouseMove)
         }
 
 
 
 
-    }, [cameraOn, videoref])
+    }, [cameraOn, videoref, handDataRef])
 
     return (
         <div ref = {mountRef} className="sphere-layer" />

@@ -10,6 +10,14 @@ function App() {
   const [cameraOn, setCameraOn] = useState(false)
   const [error, setError] = useState('')
 
+  const handDataRef = useRef({
+    detected: false,
+    x: 0.5,
+    y: 0.5,
+    pinchRatio: 1,
+    isPinching: false
+  })
+
 
   async function startCamera() {
     try { 
@@ -56,11 +64,18 @@ function App() {
              className = "camera-feed"
              autoPlay
              muted
-             playsInline />
+             playsInline       
+      />
 
-      <Sphere videoref={videoref} cameraOn={cameraOn} />
+      <div class = "bg-before">
+      
+      </div>
+      
+      {cameraOn && <div className="camera-overlay" />}
 
-      <HandTracking videoref={videoref} cameraOn={cameraOn} />
+      <Sphere videoref={videoref} cameraOn={cameraOn} handDataRef={handDataRef} />
+
+      <HandTracking videoref={videoref} cameraOn={cameraOn} handDataRef={handDataRef}  />
 
       <div className = "interface">
         <h1>GLASS SPHERE</h1>

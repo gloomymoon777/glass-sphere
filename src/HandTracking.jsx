@@ -16,7 +16,7 @@ const HAND_CONNECTIONS = [
     [0,17] // palm base to pinky base
 ]
 
-function HandTracking({videoref, cameraOn}) {
+function HandTracking({videoref, cameraOn, handDataRef}) {
     const canvasRef = useRef(null)
     const [status, setStatus] = useState('Camera off')
     useEffect(() => {
@@ -79,25 +79,46 @@ function HandTracking({videoref, cameraOn}) {
             ctx.lineWidth = 2
             ctx.lineCap = 'round';
 
-            for (const [start,end] of HAND_CONNECTIONS) {
-                const p1 = points[start]
-                const p2 = points[end]
-                ctx.beginPath()
-                ctx.moveTo(p1.x, p1.y)
-                ctx.lineTo(p2.x, p2.y)
-                ctx.stroke()
-            }
+            const thumb = points[4];
+            const index = points[8];
 
-            for (const point of points) {
+            ctx.beginPath()
+            ctx.moveTo(thumb.x, thumb.y)
+            ctx.lineTo(index.x, index.y)
+            ctx.stroke()
+
+            ctx.beginPath()
+
+            for (let i = 1; i < 3; i++) {
                 ctx.beginPath()
-                ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI)
+                ctx.arc(points[i*4].x, points[i*4].y, 3, 0, 2*Math.PI)
                 ctx.strokeStyle = '#e4edef'
                 ctx.fillStyle = "#ffffff"
-                ctx.lineWidth = 2
+                ctx.lineWidth = 1
                 ctx.fill()
                 ctx.stroke()
-
             }
+            
+
+            // for (const [start,end] of HAND_CONNECTIONS) {
+            //     const p1 = points[start]
+            //     const p2 = points[end]
+            //     ctx.beginPath()
+            //     ctx.moveTo(p1.x, p1.y)
+            //     ctx.lineTo(p2.x, p2.y)
+            //     ctx.stroke()
+            // }
+
+            // for (const point of points) {
+            //     ctx.beginPath()
+            //     ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI)
+            //     ctx.strokeStyle = '#e4edef'
+            //     ctx.fillStyle = "#ffffff"
+            //     ctx.lineWidth = 2
+            //     ctx.fill()
+            //     ctx.stroke()
+
+            // }
         }
 
         async function initTracker() {
@@ -125,7 +146,7 @@ function HandTracking({videoref, cameraOn}) {
             }
 
 
-            updateStatus('Hand tracker loaded')
+            updateStatus('tracking ...')
 
             resizeCanvas()
 
@@ -142,14 +163,53 @@ function HandTracking({videoref, cameraOn}) {
 
                 ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-                const landmarks = result.landmarks[0]
+                const landmarks = result.landmarks[0] 
 
                 if (!landmarks) {
-                    updateStatus('No hand detected')
+                    handDataRef.current.detected = false
                     return
                 }
 
-                updateStatus('hand detected')
+                const thumbTip = landmarks[4]
+                const indexTip = landmarks[8]
+
+                const pinchDistance = Math.hypot(
+                    thumbTip.x - indexTip.x,
+                    thumbTip.y - indexTip.y
+                )
+
+                const indexKnuckle = landmarks[5]
+                const pinkyKnuckle = landmarks[17]
+
+                const palmWidth = Math.hypot(
+                    indexKnuckle.x - pinkyKnuckle.x,
+                    indexKnuckle.y - pinkyKnuckle.y
+                )
+
+                const pinchRatio = pinchDistance / Math.max(palmWidth, 0.0001)
+
+                const isPinching = pinchRatio < 0.45
+
+                const pinchIndices = [4,8]
+                const pinchPoints = pinchIndices.map(index => mapPoint(landmarks[index]))
+
+                const centerX = pinchPoints.reduce(
+                    (sum, point) => sum + point.x, 0
+
+                ) / pinchPoints.length 
+
+                const centerY = pinchPoints.reduce(
+                    (sum, point) => sum + point.y, 0
+                ) / pinchPoints.length
+
+                handDataRef.current = {
+                    detected: true,
+                    x: centerX / canvas.width,
+                    y: 1- centerY / canvas.height,
+                    pinchRatio: pinchRatio,
+                    isPinching: isPinching
+                }
+
                 drawHand(landmarks)
             }
 
