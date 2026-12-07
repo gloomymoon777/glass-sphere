@@ -3,7 +3,7 @@
 import {useEffect, useRef} from 'react'
 import * as THREE from 'three'
 
-function Sphere({videoref, cameraOn, handDataRef}) {
+function Sphere({videoref, cameraOn, handDataRef, soundRef}) {
     const mountRef = useRef(null)
 
 
@@ -12,6 +12,7 @@ function Sphere({videoref, cameraOn, handDataRef}) {
 
         const container = mountRef.current
         const targetCenter = new THREE.Vector2(0.5, 0.5)
+        const previousCenter = new THREE.Vector2(0.5, 0.5)
 
         function handleMouseMove(event) {
             const rect = container.getBoundingClientRect()
@@ -144,24 +145,47 @@ function Sphere({videoref, cameraOn, handDataRef}) {
 
                     float z = sqrt(max(0.0, 1.0  -  r * r));
 
-                    vec3 normal = normalize(vec3(
+                    vec3 entryPoint = vec3(
                         p.x / radius,
                         p.y / radius,
                         z
-                    ));
+                    );
 
-                    vec3 incident = vec3(0.0, 0.0, -1.0);
+                    vec3 normal = normalize(entryPoint);
 
-                    vec3 refracted = refract(incident, normal, 1.0/1.5);
+                    vec3 incident = vec3(0.0,0.0,-1.0);
 
-                    float lensStrength = 0.12;
+                    vec3 insideDirection = normalize(refract(incident, normal, 1.0/1.5));
 
-                    vec2 refractedOffset = vec2(
-                        refracted.x / aspect,
-                        refracted.y
-                    ) * lensStrength;
+                    float insideDistance = -2.0 * dot(
+                        entryPoint, insideDirection
+                    );
 
-                    vec2 refractedUV = vUv + refractedOffset;
+                    vec3 exitPoint = entryPoint + insideDirection * insideDistance;
+
+                    vec3 exitNormal = normalize(exitPoint);
+
+                    vec3 outgoingDirection = normalize(
+                        refract(
+                            insideDirection, 
+                            -exitNormal,
+                            1.5
+                        )
+                    );
+
+                    float backgroundPlaneZ = -2.0;
+
+                    float distanceToBackground = 
+                        (exitPoint.z - backgroundPlaneZ) / max(-outgoingDirection.z, 0.05);
+
+                    vec2 backgroundHit = exitPoint.xy + outgoingDirection.xy * distanceToBackground;
+
+                    vec2 refractionOffset = (backgroundHit - entryPoint.xy) * radius;
+
+                    vec2 refractedUV = vUv + vec2(
+                        refractionOffset.x / aspect,
+                        refractionOffset.y
+                    );
 
                     vec2 normalSampleUV = refractedUV;
                     normalSampleUV.x = mix(
@@ -181,7 +205,7 @@ function Sphere({videoref, cameraOn, handDataRef}) {
                         uMirror
                     );
 
-                    float inversion = 1.0 - smoothstep(
+                    float inversion = smoothstep(
                         0.10, 0.55, uRadius
                     );
 
@@ -215,32 +239,42 @@ function Sphere({videoref, cameraOn, handDataRef}) {
                     ).b;
 
                     vec3 color = vec3(red, green, blue);
+                    vec3 viewDir = vec3(0.0,0.0,1.0);
+                    float NdotV = max(dot(normal, viewDir), 0.0);
 
-                    // Slight cool glass tint
-                    color *= vec3(0.96, 1.02, 1.08);
+                    float fresnel = 0.04 + 0.96 * pow(1.0-NdotV, 5.0);
 
-                    // Add a subtle bright rim
-                    float rim = pow(r, 8.0);
+                    vec3 reflectionColor = vec3(0.82,0.91, 1.0);
 
-                    color += vec3(0.25, 0.4, 0.65) * rim * 0.3;
-
-                    // Add a soft reflection
-                    vec2 highlightPosition = vec2(-0.10, 0.15);
-
-                    float highlight = exp(
-                        -dot(
-                            p - highlightPosition,
-                            p - highlightPosition
-                        ) * 90.0
+                    color = mix(
+                        color, reflectionColor, fresnel * 0.58
                     );
 
-                    color += vec3(1.0) * highlight * 0.2;
+                    vec3 lightDir = normalize(vec3(-0.45, 0.65, 0.75));
+                    vec3 halfDir = normalize(lightDir + viewDir);
 
-                    // Final sphere
+                    float specular = pow(
+                        max(dot(normal, halfDir), 0.0),
+                        96.0
+                    );
+
+                    float softSpecular = pow(
+                        max(dot(normal, halfDir), 0.0),
+                        20.0
+                    );
+
+                    color += vec3(1.0) * specular * 0.85;
+
+                    color += vec3(0.35, 0.55, 0.8) * softSpecular * 0.12;
+
+                    float rim = pow(1.0 - NdotV, 2.0);
+
+                    color += vec3(0.28, 0.48, 0.72) * rim * 0.18;
+
                     gl_FragColor = vec4(color, mask);
                 }
             `
-        })
+        }) 
 
 
 
@@ -262,9 +296,29 @@ function Sphere({videoref, cameraOn, handDataRef}) {
 
         let animationId
 
+        let sizeDirection = 0
+        let previousTargetRadius = null
+        let previousFrameRadius = null
+
+        const sizeDirectionThreshold = 0.1
+
+        let previousMoveX= 0
+        let previousMoveY = 0
+        let hasPreviousMove = false
+        let wasResizing = false
+        let lastMovementTime = -Infinity
+
+        const stopDelay = 0.28
+        const directionDotThreshold = Math.cos(
+            THREE.MathUtils.degToRad(50)
+        )
+
+        const resizeDetectionThreshold = 0.015
+
         function animate() {
             animationId = requestAnimationFrame(animate)
             const hand = handDataRef.current
+            let resizing = false
 
             if (cameraOn) {
                 if (hand.detected) {
@@ -279,18 +333,115 @@ function Sphere({videoref, cameraOn, handDataRef}) {
                     const targetRadius = THREE.MathUtils.lerp(
                         0.05, 0.5, pinchAmount
                     )
+
+
+                    if (previousTargetRadius === null) {
+                        previousTargetRadius = targetRadius
+                    }
+
+                    if (previousFrameRadius === null) {
+                        previousFrameRadius = targetRadius
+                    } else {
+                        resizing = Math.abs(targetRadius - previousFrameRadius) > resizeDetectionThreshold
+                        previousFrameRadius = targetRadius
+                    }
+
+
+                    const radiusChange = targetRadius - previousTargetRadius
+                    
+                    if (Math.abs(radiusChange) >= sizeDirectionThreshold) {
+                        const newDirection = radiusChange > 0 ? 1:-1
+                        if (
+                            sizeDirection !== 0 && newDirection !== sizeDirection
+                        ) {
+                            soundRef.current?.playTap()
+                        }
+
+                        sizeDirection = newDirection
+                        previousTargetRadius = targetRadius
+                    }
+
                     const currentRadius = material.uniforms.uRadius.value 
                     material.uniforms.uRadius.value = THREE.MathUtils.lerp(currentRadius, targetRadius, 0.10)
+                } else {
+                    previousTargetRadius = null
+                    previousFrameRadius = null
+                    sizeDirection = 0
                 }
             }
 
-            material.uniforms.uCenter.value.lerp(
-                targetCenter, 0.05
+            material.uniforms.uCenter.value.lerp(targetCenter, 0.10)
+
+            const currentCenter = material.uniforms.uCenter.value
+            
+            const dx = currentCenter.x - previousCenter.x
+            const dy = currentCenter.y - previousCenter.y
+
+            
+            const movementDistance = Math.hypot(
+                dx, dy
             )
-            renderer.render(scene, camera)
+
+            const movementSpeed = Math.min(
+                movementDistance * 90, 1
+            )
+
+            let directionChanged = false
+            const now = performance.now() / 1000
+
+            if (resizing) {
+                hasPreviousMove = false
+                wasResizing = true
+                lastMovementTime = now
+            } else if (movementSpeed > 0.10) {
+                const directionX = dx / movementDistance
+                const directionY = dy  / movementDistance
+            
+
+            if (wasResizing) {
+                previousMoveX = directionX
+                previousMoveY = directionY
+                hasPreviousMove = true
+                wasResizing = false
+            } else {
+                const resumedAfterRest = now - lastMovementTime >= stopDelay
+                if (!hasPreviousMove || resumedAfterRest) {
+                    directionChanged = true
+                } else {
+                    const directionDot = previousMoveX * directionX + previousMoveY * directionY
+                    if (directionDot < directionDotThreshold) {
+                        directionChanged = true
+                    }
+                }
+                if (directionChanged) {
+                    previousMoveX = directionX
+                    previousMoveY = directionY
+                }
+
+                hasPreviousMove = true
+            }
+
+            lastMovementTime = now
         }
 
+
+            
+        soundRef.current?.update(
+            currentCenter.x, currentCenter.y, movementSpeed, resizing, directionChanged
+        )
+
+            previousCenter.copy(currentCenter)
+            renderer.render(scene,camera)
+        }
+
+
+        
+
         animate()
+
+
+    
+        
 
         function handleResize() {
             const width = container.clientWidth
@@ -310,6 +461,7 @@ function Sphere({videoref, cameraOn, handDataRef}) {
             renderer.dispose()
             geometry.dispose()
             material.dispose()
+            videoTexture.dispose()
             if (container.contains(renderer.domElement)) {
             container.removeChild(renderer.domElement) }
         }

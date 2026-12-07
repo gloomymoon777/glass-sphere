@@ -146,7 +146,7 @@ function HandTracking({videoref, cameraOn, handDataRef}) {
             }
 
 
-            updateStatus('tracking ...')
+            updateStatus('hold hand up to track! move & pinch to manipulate')
 
             resizeCanvas()
 
