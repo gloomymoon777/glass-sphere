@@ -4,6 +4,22 @@
 
 }
 
+::selection {
+  background-color: rgba(174, 160, 103, 0.581);
+  color: rgb(255, 255, 255);
+}
+
+
+a:link {
+  color: #b3cdeb;
+  
+}
+
+/* Visited link */
+a:visited {
+  color: #eae1af;
+}
+
 body {
   color: rgb(255, 255, 255);
 }

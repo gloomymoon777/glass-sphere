@@ -15,6 +15,8 @@ function App() {
   const soundRef = useRef(null)
   const [soundOn, setSoundOn] = useState(true)
 
+  const sphereResetRef = useRef(null)
+
   const handDataRef = useRef({
     detected: false,
     x: 0.5,
@@ -127,12 +129,12 @@ function App() {
       
       {cameraOn && <div className="camera-overlay" />}
 
-      <Sphere videoref={videoref} cameraOn={cameraOn} handDataRef={handDataRef} soundRef={soundRef}/>
+      <Sphere videoref={videoref} cameraOn={cameraOn} handDataRef={handDataRef} soundRef={soundRef} sphereResetRef={sphereResetRef}/>
 
       <HandTracking videoref={videoref} cameraOn={cameraOn} handDataRef={handDataRef}  />
 
       <div className = "interface">
-        <h1>GLASS SPHERE</h1> 
+        <h1>- GLASS SPHERE -</h1> 
 
 
          <div className = "bar">
@@ -149,14 +151,19 @@ function App() {
           {showInfo ? '×' : '?'}
           </button>
           <button className="information" onClick={toggleSound}>{soundOn ? '♬' : '˚⊹'}</button>
+          <button className="information" onClick={() =>{
+            soundRef.current?.playButtonClick()
+            sphereResetRef.current?.()
+          }}>⟳</button>
          </div>
 
          {showInfo && (
           <div  className="info-panel">
             <h2>about</h2>
-            <p>this is an interactive glass sphere experiment! move your cursor or turn on the camera for handtracking ˚₊‧꒰ა ♱ ໒꒱ ‧₊˚</p>  
-            <p>(inspired by: yi-playground.com/glass-sphere)</p>
-            <p className="authorinfo">- isa (starlitfire427[at]gmail[dot]com)</p>
+            <p>this is an interactive glass sphere experiment! move your cursor or turn on the camera for handtracking ˚₊‧꒰ა ♱ ໒꒱ ‧₊˚</p> 
+            <p>made with react, mediapipe, threejs, glsl (+ canva design)</p>   
+            <p>(inspired by: <a className="link" target="_blank" href="https://www.yi-playground.com/glass-sphere">this project</a>)</p>
+            <p className="authorinfo">- isa (starlitfire427[at]gmail[dot]com for suggestions / critique!)</p>
           </div>
          )}
         

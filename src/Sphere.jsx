@@ -3,7 +3,7 @@
 import {useEffect, useRef} from 'react'
 import * as THREE from 'three'
 
-function Sphere({videoref, cameraOn, handDataRef, soundRef}) {
+function Sphere({videoref, cameraOn, handDataRef, soundRef, sphereResetRef}) {
     const mountRef = useRef(null)
 
 
@@ -308,12 +308,32 @@ function Sphere({videoref, cameraOn, handDataRef, soundRef}) {
         let wasResizing = false
         let lastMovementTime = -Infinity
 
+        sphereResetRef.current = () => {
+            targetCenter.set(0.5, 0.5)
+            previousCenter.set(0.5,0.5)
+            material.uniforms.uCenter.value.set(0.5,0.5)
+            material.uniforms.uRadius.value = 0.20
+
+            sizeDirection = 0
+            previousTargetRadius = null
+            previousFrameRadius = null
+
+            previousMoveX = 0
+
+            previousMoveY = 0
+            hasPreviousMove = false 
+            wasResizing = false
+            lastMovementTime = -Infinity
+        }
+
         const stopDelay = 0.28
         const directionDotThreshold = Math.cos(
             THREE.MathUtils.degToRad(50)
         )
 
         const resizeDetectionThreshold = 0.015
+
+
 
         function animate() {
             animationId = requestAnimationFrame(animate)
@@ -464,12 +484,15 @@ function Sphere({videoref, cameraOn, handDataRef, soundRef}) {
             videoTexture.dispose()
             if (container.contains(renderer.domElement)) {
             container.removeChild(renderer.domElement) }
+            if (sphereResetRef) {
+                sphereResetRef.current = null
+            }
         }
 
 
 
 
-    }, [cameraOn, videoref, handDataRef])
+    }, [cameraOn, videoref, handDataRef, sphereResetRef])
 
     return (
         <div ref = {mountRef} className="sphere-layer" />
