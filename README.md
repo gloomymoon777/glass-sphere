@@ -1,16 +1,6 @@
-# React + Vite
+# README
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+hello this is isabel! this was made for hack club snowglobe :)
+with this tool (inspired by yi-playground's glass sphere) lets you control a glasslike orb across the screen while playing asmr glass clinks/taps. you can do this with your mouse or your hands (if you enable camera). cool!
+i used react, mediapipe, threejs, and glsl. i also used canva to make the background design but i forgot to use lapse T_T took a whole 2 hrs btw
+anyways! mediapipe and threejs was really fun to explore even though it was hard to understand at first.. but handtracking is so fun and i wanna make more projects with that now :o 
